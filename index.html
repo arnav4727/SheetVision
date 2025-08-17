@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SheetVision — check.xlsx ⇄ checkfromthis.xlsx</title>
+  <style>
+    :root{
+      --bg:#0a0b10; --panel:#0f1422; --ink:#eaf2ff; --muted:#9bb0d1; --accent:#7c5cff; --accent2:#00e0ff; --ok:#22ffb0; --warn:#ffd166; --err:#ff6584;
+      --ring: 0 0 0 2px rgba(124,92,255,.25), 0 0 24px rgba(124,92,255,.35), inset 0 0 24px rgba(124,92,255,.2);
+      --ring-2: 0 0 0 2px rgba(0,224,255,.25), 0 0 24px rgba(0,224,255,.35), inset 0 0 24px rgba(0,224,255,.2);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, sans-serif;overflow-x:hidden}
+
+    /* Animated gradient grid background */
+    .bgfx{position:fixed;inset:0;z-index:-2;background:radial-gradient(circle at 20% 10%, rgba(124,92,255,.18), transparent 45%), radial-gradient(circle at 80% 90%, rgba(0,224,255,.12), transparent 55%), linear-gradient(120deg,#0a0b10 0%, #0b0f1a 100%);}    
+    .orbs{position:fixed;inset:0;z-index:-1;filter:blur(40px);opacity:.6;pointer-events:none}
+    .orb{position:absolute;width:220px;height:220px;border-radius:999px;background:radial-gradient(circle, rgba(124,92,255,.9), transparent 70%);animation:float 18s ease-in-out infinite}
+    .orb.b{background:radial-gradient(circle, rgba(0,224,255,.8), transparent 70%);width:260px;height:260px;animation-duration:22s}
+    .orb.c{background:radial-gradient(circle, rgba(34,255,176,.8), transparent 70%);width:180px;height:180px;animation-duration:20s}
+    @keyframes float{0%{transform:translate(0,0)}50%{transform:translate(40px,-30px)}100%{transform:translate(0,0)}}
+
+    header{padding:28px 18px;border-bottom:1px solid rgba(124,92,255,.18);position:sticky;top:0;background:rgba(10,11,16,.6);backdrop-filter:blur(8px);z-index:10}
+    .title{display:flex;align-items:center;gap:12px}
+    .logo{width:36px;height:36px;border-radius:12px;background:conic-gradient(from 180deg, var(--accent), var(--accent2), var(--ok));box-shadow:var(--ring)}
+    h1{margin:0;font-size:20px;letter-spacing:.3px}
+    .hint{color:var(--muted);font-size:12px}
+
+    main{max-width:1100px;margin:26px auto;padding:0 16px;animation: rise .9s cubic-bezier(.2,.9,.2,1) both .1s}
+    @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+    .card{position:relative;background:linear-gradient(180deg, rgba(20,26,44,.75), rgba(12,16,30,.75));border:1px solid #232a42;border-radius:18px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.35), var(--ring)}
+    .card:hover{box-shadow:0 12px 48px rgba(0,0,0,.45), var(--ring-2)}
+
+    .grid{display:grid;gap:14px}
+    .cols-2{grid-template-columns:1fr 1fr}
+
+    .drop{border:2px dashed rgba(0,224,255,.35);border-radius:16px;padding:20px;text-align:center;color:var(--muted);transition:.25s box-shadow,.25s transform}
+    .drop.drag{transform:scale(1.01);box-shadow:var(--ring-2)}
+    .filetag{font-size:12px;color:var(--muted);margin-top:6px}
+
+    label{display:block;font-weight:700;margin-bottom:6px}
+    select,button{appearance:none;border:1px solid #2b3455;border-radius:12px;background:#0c1120;color:var(--ink);padding:10px 12px;font-weight:700}
+    button{cursor:pointer;transition:transform .06s ease, box-shadow .2s ease}
+    button:active{transform:translateY(1px)}
+    .primary{background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;box-shadow:var(--ring)}
+    .ghost{background:transparent}
+    .danger{background:linear-gradient(90deg,#ff6584,#ff8a65);border:none;box-shadow:0 0 0 2px rgba(255,101,132,.2),0 0 24px rgba(255,101,132,.35)}
+    .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+
+    .row{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+    .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #273046;border-radius:999px;padding:6px 10px;color:var(--muted);font-size:12px}
+
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:8px;border-bottom:1px solid #22293a}
+    th{text-align:left;color:#aab3c2;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+    td.diff{background:rgba(255,101,132,.08)}
+
+    .sectionTitle{font-weight:800;margin:12px 0 4px 0;letter-spacing:.3px}
+    .footer{margin:20px 0;color:var(--muted);font-size:12px}
+
+    @keyframes pop{from{transform:scale(.98);opacity:0}to{transform:scale(1);opacity:1}}
+  </style>
+</head>
+<body>
+  <div class="bgfx"></div>
+  <div class="orbs" aria-hidden>
+    <div class="orb" style="top:8%; left:6%"></div>
+    <div class="orb b" style="bottom:10%; right:6%"></div>
+    <div class="orb c" style="top:50%; left:70%"></div>
+  </div>
+
+  <header>
+    <div class="title">
+      <div class="logo"></div>
+      <div>
+        <h1>SheetVision — <code>check.xlsx</code> ⇄ <code>checkfromthis.xlsx</code></h1>
+        <div class="hint">Comprehensive, cell‑level validation — finds missing & extra rows, detects mismatches, and can auto‑fix. Runs entirely on your device for privacy.</div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="card grid cols-2" style="animation:pop .5s ease both .2s">
+      <div>
+        <label>Source (truth) — <code>checkfromthis.xlsx</code></label>
+        <div id="dropA" class="drop">Drop or choose <b>checkfromthis.xlsx</b>
+          <input id="fileA" type="file" accept=".xlsx,.xls" style="display:none">
+        </div>
+        <div class="filetag" id="tagA"></div>
+      </div>
+      <div>
+        <label>To validate — <code>check.xlsx</code></label>
+        <div id="dropB" class="drop">Drop or choose <b>check.xlsx</b>
+          <input id="fileB" type="file" accept=".xlsx,.xls" style="display:none">
+        </div>
+        <div class="filetag" id="tagB"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px; animation:pop .5s ease both .35s">
+      <div class="row">
+        <div>
+          <label for="keyCol">Key column (unique ID)</label>
+          <select id="keyCol"><option value="">(load files first)</option></select>
+        </div>
+        <div>
+          <label for="sheetPick">Worksheet</label>
+          <select id="sheetPick"><option value="0">First sheet</option></select>
+        </div>
+        <div>
+          <label for="removeExtras">Fix options</label>
+          <div class="row" style="align-items:center">
+            <label class="hint"><input id="removeExtras" type="checkbox" style="vertical-align:middle"> Remove rows that only exist in <code>check.xlsx</code></label>
+          </div>
+        </div>
+        <div style="margin-left:auto">
+          <button id="btnRun" class="primary">Run comparison</button>
+          <button id="btnReset" class="ghost">Reset</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:6px">Pick the column that uniquely identifies a row (e.g., ID, Email, PNR, Ticket No). The tool also detects value mismatches across columns for matching keys (e.g., <i>marks</i> differs).</div>
+    </div>
+
+    <div id="results" class="card" style="margin-top:16px; display:none; animation:pop .5s ease both .5s">
+      <div class="row">
+        <span class="pill">Loaded — Source: <b id="rowsA">0</b> · Check: <b id="rowsB">0</b></span>
+        <span class="pill warn">Missing in <code>check.xlsx</code>: <b id="missCnt">0</b></span>
+        <span class="pill">Extras in <code>check.xlsx</code>: <b id="extraCnt">0</b></span>
+        <span class="pill err">Duplicates — Source: <b id="dupA">0</b> · Check: <b id="dupB">0</b></span>
+        <span class="pill" title="Total cells with different values for matching keys">Mismatched cells: <b id="mismatchCellCnt">0</b></span>
+      </div>
+
+      <div id="missingWrap" class="section"></div>
+      <div id="extraWrap" class="section"></div>
+      <div id="mismatchWrap" class="section"></div>
+
+      <div class="row" style="margin-top:12px">
+        <button id="dlMissing">Download missing (.xlsx)</button>
+        <button id="dlExtra">Download extras (.xlsx)</button>
+        <button id="dlFixed" class="primary">Download fixed <code>check.xlsx</code></button>
+      </div>
+    </div>
+
+    <div class="footer">If your files have other names, rename them to <code>check.xlsx</code> and <code>checkfromthis.xlsx</code> before uploading. Value comparison uses the active sheet and header row.</div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>
+    // Elements
+    const E = id => document.getElementById(id);
+    const fileA=E('fileA'), fileB=E('fileB'), dropA=E('dropA'), dropB=E('dropB');
+    const tagA=E('tagA'), tagB=E('tagB'), keyCol=E('keyCol'), sheetPick=E('sheetPick');
+    const btnRun=E('btnRun'), btnReset=E('btnReset');
+    const results=E('results');
+    const rowsA=E('rowsA'), rowsB=E('rowsB'), dupA=E('dupA'), dupB=E('dupB');
+    const missCnt=E('missCnt'), extraCnt=E('extraCnt'), mismatchCellCnt=E('mismatchCellCnt');
+    const missingWrap=E('missingWrap'), extraWrap=E('extraWrap'), mismatchWrap=E('mismatchWrap');
+    const dlMissing=E('dlMissing'), dlExtra=E('dlExtra'), dlFixed=E('dlFixed');
+    const removeExtrasChk=E('removeExtras');
+
+    // State
+    let wbA=null, wbB=null, headers=[], dataA=[], dataB=[], missing=[], extras=[], mismatches=[];
+    let hdrA=[], hdrB=[]; // per-sheet headers actually used
+
+    const wantedA='checkfromthis.xlsx';
+    const wantedB='check.xlsx';
+
+    // Drag & drop helpers
+    function attachDrop(zone, input){
+      zone.addEventListener('click', ()=> input.click());
+      zone.addEventListener('dragover', e=>{e.preventDefault(); zone.classList.add('drag')});
+      zone.addEventListener('dragleave', ()=> zone.classList.remove('drag'));
+      zone.addEventListener('drop', e=>{ e.preventDefault(); zone.classList.remove('drag'); if(e.dataTransfer.files?.length){ input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); }});
+    }
+    attachDrop(dropA, fileA); attachDrop(dropB, fileB);
+
+    function readFileAsWb(file, cb){
+      const rdr = new FileReader();
+      rdr.onload = ()=>{ const wb = XLSX.read(new Uint8Array(rdr.result), {type:'array'}); cb(null, wb); };
+      rdr.onerror = ()=> cb(rdr.error || new Error('Failed to read file'));
+      rdr.readAsArrayBuffer(file);
+    }
+
+    function setFileTag(tagEl, file, must){
+      const okName = file.name.toLowerCase() === must;
+      tagEl.innerHTML = okName ? `Loaded: <b>${file.name}</b>` : `<span style="color:#ffd166">Warning:</span> expected <b>${must}</b>, got <b>${file.name}</b> — continuing.`;
+    }
+
+    function populateHeaders(wb){
+      const sheetNames = wb.SheetNames;
+      sheetPick.innerHTML = sheetNames.map((n,i)=>`<option value="${i}">${i+1}. ${n}</option>`).join('');
+      const first = wb.Sheets[sheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(first, {header:1, defval:''});
+      headers = (rows[0] || []).map(String);
+      keyCol.innerHTML = headers.length ? headers.map((h,i)=>`<option value="${i}">${h || '(column '+(i+1)+')'}</option>`).join('') : '<option value="">(No headers found)</option>';
+    }
+
+    fileA.addEventListener('change', e=>{
+      const f = e.target.files[0]; if(!f) return;
+      setFileTag(tagA, f, wantedA);
+      readFileAsWb(f, (err, wb)=>{ if(err) return alert('Source file error: '+err.message); wbA=wb; populateHeaders(wbA); });
+    });
+    fileB.addEventListener('change', e=>{
+      const f = e.target.files[0]; if(!f) return;
+      setFileTag(tagB, f, wantedB);
+      readFileAsWb(f, (err, wb)=>{ if(err) return alert('Check file error: '+err.message); wbB=wb; if(!wbA) populateHeaders(wbB); });
+    });
+
+    function toRows(wb, sheetIndex){
+      const name = wb.SheetNames[sheetIndex];
+      const ws = wb.Sheets[name];
+      const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+      if(!rows.length) return {headers:[], rows:[]};
+      const hdr = rows[0].map(String);
+      const body = rows.slice(1);
+      return {headers: hdr, rows: body};
+    }
+
+    function countDuplicates(keys){
+      const seen = new Map();
+      for(const k of keys){ seen.set(k, (seen.get(k)||0)+1); }
+      let dups = 0; for(const [,v] of seen) if(v>1) dups++;
+      return dups;
+    }
+
+    function buildTable(container, title, headers, rows, highlightDiffs=false){
+      if(!rows.length){ container.innerHTML = `<div class="hint">No ${title.toLowerCase()}.</div>`; return; }
+      const cap = `<div class="sectionTitle">${title} <span class="hint">(${rows.length})</span></div>`;
+      const head = `<tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr>`;
+      const body = rows.map(r=>{
+        return `<tr>${r.map(cell=>{
+          if(cell && typeof cell === 'object' && 'v' in cell && 'diff' in cell){
+            return `<td class="diff" title="${String(cell.prev ?? '')} → ${String(cell.v)}">${String(cell.v)}</td>`;
+          }
+          return `<td>${String(cell ?? '')}</td>`;
+        }).join('')}</tr>`;
+      }).join('');
+      container.innerHTML = `${cap}<div style="max-height:340px;overflow:auto"><table>${head}${body}</table></div>`;
+    }
+
+    function numericEqual(a,b){
+      const na = parseFloat(a), nb = parseFloat(b);
+      if(!isNaN(na) && !isNaN(nb)) return na===nb; // strict numeric
+      return String(a)===String(b);
+    }
+
+    function run(){
+      if(!wbA || !wbB){ alert('Please load both files first.'); return; }
+      const si = parseInt(sheetPick.value || '0', 10);
+      const A = toRows(wbA, si), B = toRows(wbB, si);
+      hdrA = A.headers; hdrB = B.headers;
+      const hdr = hdrA.length ? hdrA : hdrB; // master header set
+      const colIndex = parseInt(keyCol.value || '0', 10);
+
+      // Maps by key
+      const idxA = new Map(); const keysA=[];
+      for(const row of A.rows){ const k = String(row[colIndex] ?? ''); keysA.push(k); if(!idxA.has(k)) idxA.set(k, row); }
+      const idxB = new Map(); const keysB=[];
+      for(const row of B.rows){ const k = String(row[colIndex] ?? ''); keysB.push(k); if(!idxB.has(k)) idxB.set(k, row); }
+
+      // Dups
+      const dupCountA = countDuplicates(keysA);
+      const dupCountB = countDuplicates(keysB);
+
+      // Missing / Extras (by key)
+      const keySetA = new Set(keysA.filter(k=>k!==''));
+      const keySetB = new Set(keysB.filter(k=>k!==''));
+      missing = [...keySetA].filter(k=> !keySetB.has(k)).map(k=> idxA.get(k));
+      extras  = [...keySetB].filter(k=> !keySetA.has(k)).map(k=> idxB.get(k));
+
+      // Mismatches (same key, differing cell values across any column)
+      mismatches = []; let mismatchCells = 0;
+      for(const k of keySetA){ if(!keySetB.has(k)) continue; // only when both present
+        const ra = idxA.get(k) || []; const rb = idxB.get(k) || [];
+        const rowView = [];
+        for(let c=0;c<hdr.length;c++){
+          const av = ra[c] ?? '';
+          const bv = rb[c] ?? '';
+          if(c===colIndex){ rowView.push(bv); continue; }
+          if(!numericEqual(av, bv)){
+            rowView.push({v: bv, prev: av, diff: true});
+            mismatchCells++;
+          } else {
+            rowView.push(bv);
+          }
+        }
+        if(rowView.some(cell=> typeof cell==='object' && cell.diff)){
+          // Prepend key at index 0 in case headers differ
+          mismatches.push(rowView);
+        }
+      }
+
+      // Stats
+      rowsA.textContent = A.rows.length; rowsB.textContent = B.rows.length;
+      dupA.textContent = dupCountA; dupB.textContent = dupCountB;
+      missCnt.textContent = missing.length; extraCnt.textContent = extras.length;
+      mismatchCellCnt.textContent = mismatchCells;
+
+      // Build views
+      const hdrView = hdr; // use common header order
+      buildTable(missingWrap, `Missing in check.xlsx (by "${hdr[colIndex]||('Column '+(colIndex+1))}")`, hdrView, missing);
+      buildTable(extraWrap, `Present only in check.xlsx (extras)`, hdrView, extras);
+      // For mismatch table, highlight differing cells with tooltip prev -> new
+      const mismatchHdr = hdrView;
+      buildTable(mismatchWrap, `Value mismatches for matching keys`, mismatchHdr, mismatches, true);
+
+      results.style.display = 'block';
+
+      // Store for downloads
+      dataA = {headers: hdrView, rows: A.rows};
+      dataB = {headers: hdrView, rows: B.rows};
+      // Keep for fixing
+      run._ctx = {A, B, colIndex, hdr: hdrView, idxA, idxB, keySetA, keySetB};
+    }
+
+    function download(name, hdr, rows){
+      const ws = XLSX.utils.aoa_to_sheet([hdr, ...rows]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Report');
+      XLSX.writeFile(wb, name);
+    }
+
+    function buildFixedWorkbook(){
+      const {hdr, colIndex, idxA, idxB, keySetA, keySetB} = run._ctx;
+      // Start from B (check.xlsx) and correct it to match A
+      const outIdx = new Map();
+      // 1) Add / overwrite rows for keys in A (truth)
+      for(const k of keySetA){
+        const ra = idxA.get(k) || [];
+        const rb = idxB.get(k) || [];
+        const merged = [];
+        for(let c=0;c<hdr.length;c++){
+          // Prefer source value (truth) to fix mismatches
+          const val = (ra[c] !== undefined) ? ra[c] : (rb[c] ?? '');
+          merged[c] = val;
+        }
+        outIdx.set(k, merged);
+      }
+      // 2) Keep extras from B unless user asks to remove
+      if(!removeExtrasChk.checked){
+        for(const k of keySetB){ if(outIdx.has(k)) continue; outIdx.set(k, idxB.get(k) || []); }
+      }
+      // 3) Order: keep A's order first, then remaining extras
+      const outRows = [];
+      for(const k of keySetA) outRows.push(outIdx.get(k));
+      if(!removeExtrasChk.checked){ for(const k of keySetB){ if(!keySetA.has(k)) outRows.push(outIdx.get(k)); } }
+      return {headers: hdr, rows: outRows};
+    }
+
+    // Wire up
+    btnRun.addEventListener('click', run);
+    btnReset.addEventListener('click', ()=> location.reload());
+
+    dlMissing.addEventListener('click', ()=> download('missing_in_check.xlsx', dataA.headers, missing));
+    dlExtra.addEventListener('click', ()=> download('extras_in_check.xlsx', dataB.headers, extras));
+    dlFixed.addEventListener('click', ()=>{
+      if(!run._ctx){ alert('Run comparison first.'); return; }
+      const fixed = buildFixedWorkbook();
+      download('fixed_check.xlsx', fixed.headers, fixed.rows);
+    });
+  </script>
+</body>
+</html>
